@@ -505,6 +505,7 @@ extern "C" void app_main(void) {
     configInputPullup(PIN_JOY_LEFT);
     configInputPullup(PIN_JOY_RIGHT);
     configInputPullup(PIN_BTN_CLAW);
+    //arturo
 
     ESP_LOGI(TAG, "============================================");
     ESP_LOGI(TAG, "  Maquina de Garra — Sistema listo");
