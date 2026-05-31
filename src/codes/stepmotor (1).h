@@ -25,6 +25,7 @@ public:
 
     void begin();                      // Configura GPIOs como salidas
     void update();                     // No-bloqueante: genera un pulso si toca
+    void step();                       // Da un único pulso STEP inmediato
     void setDirection(bool forward);   // true = adelante / false = atrás
     void setMoving(bool moving);       // Arranca o detiene el motor
     void setDelay(uint32_t delayUs);   // Cambia velocidad en caliente

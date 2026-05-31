@@ -39,6 +39,13 @@ void StepperMotor::setDirection(bool forward) {
     ets_delay_us(5);               // tiempo de setup DIR antes del siguiente STEP
 }
 
+void StepperMotor::step() {
+    gpio_set_level(_stepPin, 1);
+    ets_delay_us(5);               // pulso mínimo para STEP
+    gpio_set_level(_stepPin, 0);
+    _lastTime = esp_timer_get_time();
+}
+
 void StepperMotor::setMoving(bool moving) {
     _moving = moving;
 }
