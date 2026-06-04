@@ -58,7 +58,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "stepmotor (1).h"
-#include "I2C_LCD.h"
 #include "dfplayer.hpp"
 
 static const char* TAG = "CLAW";
@@ -191,23 +190,6 @@ static void configInputRaw(gpio_num_t pin) {
     gpio_set_direction(pin, GPIO_MODE_INPUT);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  LCD 20x4
-//  Each line is padded/truncated to exactly 20 chars so previous
-//  content is always fully overwritten.
-// ─────────────────────────────────────────────────────────────
-static void lcdPrint(I2C_LCD &lcd,
-                     const char* l0,
-                     const char* l1 = "                    ",
-                     const char* l2 = "                    ",
-                     const char* l3 = "                    ")
-{
-    char buf[90];
-    snprintf(buf, sizeof(buf),
-             "%-20.20s\n%-20.20s\n%-20.20s\n%-20.20s",
-             l0, l1, l2, l3);
-    lcd.printStr(buf);
-}
 
 // ─────────────────────────────────────────────────────────────
 //  SOLENOID
@@ -254,15 +236,9 @@ static void initPWM(void) {
 // ─────────────────────────────────────────────────────────────
 //  HOMING — Start (called once before loop)
 // ─────────────────────────────────────────────────────────────
-static void startHoming(StepperMotor &motorX, StepperMotor &motorY,
-                         I2C_LCD &lcd)
+static void startHoming(StepperMotor &motorX, StepperMotor &motorY)
 {
     ESP_LOGI(TAG, "[HOMING] Starting auto-homing...");
-    lcdPrint(lcd,
-        "   CLAW MACHINE!    ",
-        "   Initializing...  ",
-        "   Homing X...      ",
-        "                    ");
 
     homingState = HOMING_X;
 
@@ -274,11 +250,7 @@ static void startHoming(StepperMotor &motorX, StepperMotor &motorY,
         // X already at home — skip to Y
         ESP_LOGI(TAG, "[HOMING] X at home already.");
         homingState = HOMING_Y;
-        lcdPrint(lcd,
-            "   CLAW MACHINE!    ",
-            "   Initializing...  ",
-            "   Homing Y...      ",
-            "                    ");
+
         if (!LIM_ACTIVE(PIN_Y_LIM_HOME)) {
             motorY.setDirection(HOME_DIR_Y);
             motorY.setMoving(true);
@@ -290,8 +262,7 @@ static void startHoming(StepperMotor &motorX, StepperMotor &motorY,
 // ─────────────────────────────────────────────────────────────
 //  HOMING — Update (called every loop iteration in STATE_HOMING)
 // ─────────────────────────────────────────────────────────────
-static void updateHoming(StepperMotor &motorX, StepperMotor &motorY,
-                          I2C_LCD &lcd, DFPlayer &mp3)
+static void updateHoming(StepperMotor &motorX, StepperMotor &motorY, DFPlayer &mp3)
 {
     switch (homingState) {
 
@@ -299,11 +270,7 @@ static void updateHoming(StepperMotor &motorX, StepperMotor &motorY,
             if (LIM_ACTIVE(PIN_X_LIM_HOME)) {
                 motorX.setMoving(false);
                 ESP_LOGI(TAG, "[HOMING] X done. Moving Y...");
-                lcdPrint(lcd,
-                    "   CLAW MACHINE!    ",
-                    "   Initializing...  ",
-                    "   Homing Y...      ",
-                    "                    ");
+
                 homingState = HOMING_Y;
                 if (!LIM_ACTIVE(PIN_Y_LIM_HOME)) {
                     motorY.setDirection(HOME_DIR_Y);
@@ -320,12 +287,7 @@ static void updateHoming(StepperMotor &motorX, StepperMotor &motorY,
                 gameState   = STATE_ATTRACT;
 
                 mp3.playTrack(TRACK_ATTRACT);
-                lcdPrint(lcd,
-                    "   CLAW MACHINE!    ",
-                    "                    ",
-                    "    Waiting...      ",
-                    "                    ");
-                ESP_LOGI(TAG, "[ATTRACT] Waiting for signal...");
+
             }
             break;
 
@@ -340,7 +302,7 @@ static void updateHoming(StepperMotor &motorX, StepperMotor &motorY,
 //  CLAW SEQUENCE — Update (non-blocking)
 // ─────────────────────────────────────────────────────────────
 static void updateClaw(StepperMotor &motorX, StepperMotor &motorY,
-                        StepperMotor &motorZ, I2C_LCD &lcd,
+                        StepperMotor &motorZ,
                         DFPlayer &mp3, uint64_t now)
 {
     switch (clawState) {
@@ -360,9 +322,6 @@ static void updateClaw(StepperMotor &motorX, StepperMotor &motorY,
 
                 solClose(solDuty);
 
-                lcdPrint(lcd,
-                    playerWon ? " >>  GRABBING!!  << " : "  Attempting grab... ",
-                    playerWon ? "  Force: MAXIMUM!   " : "  Force: weak...    ");
 
                 clawState = CLAW_CLOSE_WAIT;
                 clawTs    = now;
@@ -382,7 +341,6 @@ static void updateClaw(StepperMotor &motorX, StepperMotor &motorY,
             if ((now - clawTs) >= CLAW_HOLD_US) {
                 motorZ.setDirection(Z_DIR_UP);
                 motorZ.setMoving(true);
-                lcdPrint(lcd, "   Claw ascending...  ");
                 clawState = CLAW_ASCEND;
                 clawTs    = now;
             }
@@ -392,9 +350,6 @@ static void updateClaw(StepperMotor &motorX, StepperMotor &motorY,
         case CLAW_ASCEND:
             if ((now - clawTs) >= CLAW_UP_US) {
                 motorZ.setMoving(false);
-                lcdPrint(lcd,
-                    "  Moving to home... ",
-                    "  Claw closed...    ");
 
                 // Move X to home (claw stays closed to keep prize)
                 if (!LIM_ACTIVE(PIN_X_LIM_HOME)) {
@@ -441,19 +396,11 @@ static void updateClaw(StepperMotor &motorX, StepperMotor &motorY,
 
                 if (playerWon) {
                     mp3.playTrack(TRACK_WIN);
-                    lcdPrint(lcd,
-                        "********************",
-                        "* CONGRATULATIONS! *",
-                        "*   YOU WIN!!  :D  *",
-                        "********************");
+
                     ESP_LOGI(TAG, "[RESULT] WIN!");
                 } else {
                     mp3.playTrack(TRACK_LOSE);
-                    lcdPrint(lcd,
-                        "  Not this time...  ",
-                        "    Keep trying!    ",
-                        "                    ",
-                        "  Better luck next! ");
+
                     ESP_LOGI(TAG, "[RESULT] Lose.");
                 }
 
@@ -477,7 +424,6 @@ extern "C" void app_main(void) {
     StepperMotor motorX(PIN_X_STEP, PIN_X_DIR, STEP_DELAY_US);
     StepperMotor motorY(PIN_Y_STEP, PIN_Y_DIR, STEP_DELAY_US);
     StepperMotor motorZ(PIN_Z_STEP, PIN_Z_DIR, STEP_DELAY_Z_US);
-    I2C_LCD      lcd;
     DFPlayer     mp3(UART_NUM_2, 17, 16);
 
     motorX.begin();
@@ -560,12 +506,6 @@ extern "C" void app_main(void) {
                     vTaskDelay(pdMS_TO_TICKS(50));
                     mp3.playTrack(TRACK_PLAYING);
 
-                    lcdPrint(lcd,
-                        " ***  GAME ON!  *** ",
-                        "  Move the claw!    ",
-                        "  Time:   20 sec    ",
-                        "  [BTN] drop claw   ");
-
                     gameState = STATE_PLAYING;
                     stateTs   = now;
                     ESP_LOGI(TAG, "[PLAYING] Game started.");
@@ -628,10 +568,6 @@ extern "C" void app_main(void) {
                     motorZ.setDirection(Z_DIR_DOWN);
                     motorZ.setMoving(true);
 
-                    lcdPrint(lcd,
-                        timeUp ? "   TIME IS UP!      "
-                               : "  Claw descending...",
-                        "                    ");
 
                     ESP_LOGI(TAG, "[CLAW] %s", timeUp ? "Time up — auto drop"
                                                        : "Button — claw drop");
@@ -641,11 +577,7 @@ extern "C" void app_main(void) {
                     lastSecs = secs;
                     char t[32];
                     snprintf(t, sizeof(t), "  Time:  %2d sec     ", secs);
-                    lcdPrint(lcd,
-                        " ***  GAME ON!  *** ",
-                        "  Move the claw!    ",
-                        t,
-                        "  [BTN] drop claw   ");
+
                     ESP_LOGI(TAG, "[PLAYING] Time left: %d s", secs);
                 }
                 break;
@@ -672,11 +604,6 @@ extern "C" void app_main(void) {
                     lastSecs  = -1;
                     gameState = STATE_ATTRACT;
 
-                    lcdPrint(lcd,
-                        "   CLAW MACHINE!    ",
-                        "                    ",
-                        "    Waiting...      ",
-                        "                    ");
                     ESP_LOGI(TAG, "[ATTRACT] Waiting for signal...");
                 }
                 break;

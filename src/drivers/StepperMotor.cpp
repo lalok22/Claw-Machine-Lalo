@@ -1,4 +1,4 @@
-#include "stepmotor (1).h"
+#include "drivers/StepperMotor.hpp"
 #include <rom/ets_sys.h>   // ets_delay_us
 
 StepperMotor::StepperMotor(gpio_num_t stepPin, gpio_num_t dirPin, uint32_t delayUs)
